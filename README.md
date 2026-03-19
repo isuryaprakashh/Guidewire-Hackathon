@@ -441,9 +441,9 @@ THEN → Flag as potential coordinated fraud ring
 | **Frontend** | React 18 + Vite | Fast builds, modern React features, great DX |
 | **Styling** | Vanilla CSS + CSS Variables | Full design control, dark mode, glassmorphism |
 | **Backend** | Node.js + Express | Fast API development, rich ecosystem |
-| **Database** | MongoDB (Mongoose) | Flexible schema for diverse worker/policy/claim data |
-| **Auth** | JWT + bcrypt | Stateless auth, secure password hashing |
-| **Weather API** | OpenWeatherMap (Free tier) | Real-time weather + 7-day forecast + alerts |
+| **Database** | MongoDB (Mongoose) | Real-time structured storage for workers, policies, and claims |
+| **Auth & Security** | JWT + bcrypt + RBAC | Stateless auth, secure password hashing, Role-Based Access Control |
+| **Weather API** | OpenWeatherMap (Live) | Real-time weather + 7-day forecast + alert triggers |
 | **Payments** | Razorpay (Test mode) | India-native, UPI support, instant payouts |
 | **AI/ML** | Custom scoring algorithms | Premium calculation, risk scoring, fraud detection |
 | **Charts** | Chart.js / Recharts | Dashboard analytics visualization |
@@ -453,29 +453,28 @@ THEN → Flag as potential coordinated fraud ring
 
 ## Development Plan
 
-### Phase 1: Ideation & Foundation (Weeks 1-2) ← **CURRENT**
+### Phase 1: Ideation & Foundation 
 - [x] Research delivery worker personas and pain points
 - [x] Define parametric triggers and weekly premium model
 - [x] Design system architecture and tech stack
 - [x] Create idea document (this README)
 - [x] Adversarial Defense & Anti-Spoofing Strategy
 - [x] Build minimal functional prototype
-- [ ] Record 2-minute strategy video
 
-### Phase 2: Automation & Protection (Weeks 3-4)
-- [ ] Worker registration with zone selection
-- [ ] Insurance policy management (create, renew, view)
-- [ ] Dynamic premium calculation with ML model
-- [ ] Claims management with parametric triggers
-- [ ] Integration with OpenWeatherMap API
-- [ ] 3-5 automated triggers with public APIs
+### Phase 2: Automation & Protection 
+- [x] Worker registration with zone selection
+- [x] Insurance policy management (create, renew, view)
+- [x] Dynamic premium calculation with ML model
+- [x] Role-Based Access Control (Admin/Worker)
+- [x] Integration with OpenWeatherMap API
+- [x] Persistent Database with MongoDB Atlas
 
-### Phase 3: Scale & Optimise (Weeks 5-6)
-- [ ] Advanced fraud detection (MLBV system)
-- [ ] Instant payout via Razorpay sandbox
-- [ ] Worker dashboard (earnings protected, coverage history)
-- [ ] Admin dashboard (loss ratios, predictive analytics)
-- [ ] 5-minute demo video
+### Phase 3: Scale & Optimise 
+- [x] Advanced fraud detection (MLBV system)
+- [x] Automated parametric trigger evaluations
+- [x] Worker dashboard (earnings protected, real-time alerts)
+- [x] Admin dashboard (loss ratios, analytics)
+- [ ] 2-to-5 minute demo video
 - [ ] Final pitch deck
 
 ---
@@ -513,13 +512,18 @@ npm install
 npm run dev
 ```
 
-### Environment Variables
+### Environment Variables (`server/.env`)
 ```env
 PORT=5000
-MONGODB_URI=mongodb://localhost:27017/gigshield
+MONGODB_URI=your_mongodb_atlas_uri
 JWT_SECRET=your_jwt_secret_here
 WEATHER_API_KEY=your_openweathermap_api_key
 ```
+
+### 🔑 Test Credentials
+To test the Role-Based Access Control out-of-the-box, run `node seedAdmin.js` in the server folder, then log in:
+- **Admin Dashboard:** `admin@gigshield.ai` / `adminpassword`
+- **Worker Dashboard:** Create a new account via the frontend `/register` flow.
 
 ---
 
