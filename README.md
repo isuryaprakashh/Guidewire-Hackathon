@@ -120,11 +120,11 @@ We don't price at the city level. We score risk at the **ward/pincode level** us
 
 2. **AI Risk Assessment:** Our ML model scores the worker's zone risk based on historical weather data, flood maps, AQI records, and past disruption frequency. This generates a personalized risk profile.
 
-3. **Weekly Policy Purchase:** Worker sees their personalized weekly premium (₹49 - ₹149/week) and coverage amount. They pay via UPI and are covered for the week.
+3. **Deferred Activation / Checkout:** The worker is presented with their personalized weekly premium. They can choose to instantly **Activate Policy Now** via UPI, or **Explore Dashboard (Activate Later)**. If deferred, the premium calculator automatically pre-fills their profile for frictionless activation later.
 
-4. **Parametric Trigger Detection:** Our system continuously monitors weather APIs, AQI sensors, government announcements, and platform status in real-time. When thresholds are breached, triggers fire automatically.
+4. **Parametric Trigger Detection:** For active policies, our system continuously monitors weather APIs, AQI sensors, government announcements, and platform status in real-time. When thresholds are breached, triggers fire automatically.
 
-5. **Instant Payout:** Once a trigger fires and passes MLBV fraud verification, payout is auto-credited to the worker's UPI within 30 minutes. No manual claim needed.
+5. **Instant Payout:** Once a trigger fires and passes MLBV fraud verification, the exact payout (dynamically calculated based on the worker's average daily earning) is auto-credited to their UPI within 30 minutes. No manual claim needed.
 
 6. **Trust Score Update:** Every legitimate claim (or clean week without fraud flags) increases the worker's Trust Score, leading to lower premiums over time.
 
@@ -439,7 +439,7 @@ THEN → Flag as potential coordinated fraud ring
 | Layer | Technology | Why |
 |-------|-----------|-----|
 | **Frontend** | React 18 + Vite | Fast builds, modern React features, great DX |
-| **Styling** | Vanilla CSS + CSS Variables | Full design control, dark mode, glassmorphism |
+| **Styling** | Tailwind CSS v3 | Full design control, rapid dark mode implementation, sleek SaaS components |
 | **Backend** | Node.js + Express | Fast API development, rich ecosystem |
 | **Database** | MongoDB (Mongoose) | Real-time structured storage for workers, policies, and claims |
 | **Auth & Security** | JWT + bcrypt + RBAC | Stateless auth, secure password hashing, Role-Based Access Control |
