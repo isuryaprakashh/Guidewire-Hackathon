@@ -53,7 +53,7 @@ export default function Dashboard() {
     // Fetch predictive weather forecast
     const fetchForecast = async () => {
       try {
-        const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+        const API_URL = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' ? 'http://localhost:5000/api' : 'https://guidewire-hackathon.onrender.com/api';
         const res = await fetch(`${API_URL}/weather/${userZone}/forecast`);
         const data = await res.json();
         if (data.success && data.forecast) {

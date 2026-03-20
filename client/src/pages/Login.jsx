@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Shield, ArrowRight, Mail, Lock, AlertCircle } from 'lucide-react';
-const API_URL = 'http://localhost:5000/api';
+const API_URL = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' ? 'http://localhost:5000/api' : 'https://guidewire-hackathon.onrender.com/api';
 
 export default function Login() {
   const [form, setForm] = useState({ email: '', password: '' });
