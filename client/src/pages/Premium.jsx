@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Calculator, MapPin, Shield, TrendingDown, Info, ChevronRight, Star } from 'lucide-react';
+import { API_URL } from '../config';
 
 const zoneData = {
   '400053': { name: 'Andheri East, Mumbai (400053)', risk: 1.6, label: 'HIGH', color: 'danger', factors: ['Flood-prone (Mithi river)', 'Heavy monsoon rainfall', 'Waterlogging hotspot'] },
@@ -24,7 +25,6 @@ export default function Premium() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const API_URL = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' ? 'http://localhost:5000/api' : 'https://guidewire-hackathon.onrender.com/api';
   const token = localStorage.getItem('gigshield_token');
   
   const baseRate = 99;
