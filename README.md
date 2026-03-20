@@ -64,6 +64,8 @@ We don't price at the city level. We score risk at the **ward/pincode level** us
 
 ## Persona & Scenarios
 
+> **"We are not insuring a scooter. We are insuring a livelihood."**
+
 ### 👤 Primary Persona: Food Delivery Partner (Zomato/Swiggy)
 
 | Attribute | Detail |
@@ -76,6 +78,9 @@ We don't price at the city level. We score risk at the **ward/pincode level** us
 | **Working Hours** | 10 AM - 10 PM (split shifts) |
 | **Weekly Income** | ₹5,000 - ₹7,500 |
 | **Biggest Fear** | Monsoon season wiping out 2-3 days of income/week |
+
+**Deep Dive: Who are they really?**
+Our user is a micro-entrepreneur operating with zero financial buffer. They buy their own fuel, maintain their own vehicle, and are paid strictly per delivery. When a cyclone hits Chennai or severe smog chokes Delhi, the delivery apps (rightfully) suspend operations for safety. But while salaried employees get a "work from home" day, **Ravi gets exactly ₹0 for the day.** His rent, bike EMI, and family expenses do not pause for the weather. GigShield AI exists to provide the safety net that traditional employers and standard health insurers ignore.
 
 ### 📖 Real-World Scenarios
 
@@ -449,6 +454,14 @@ THEN → Flag as potential coordinated fraud ring
 | **Charts** | Chart.js / Recharts | Dashboard analytics visualization |
 | **Deployment** | Vercel (frontend) + Render (backend) | Free tier, easy CI/CD |
 
+### 🛠️ What We Actually Built (Hackathon Scope)
+To prove this isn't just vaporware, our MVP delivered today features:
+1. **Fully Functional Auth & Dashboards:** A sleek React frontend with role-based routing for Workers and Admins.
+2. **Live Backend API:** Node/Express backend deployed on Render, connected to MongoDB Atlas, managing Users, Policies, and Claims.
+3. **Live API Integrations:** Real-time fetches to OpenWeatherMap to simulate parametric trigger logic. 
+4. **Dynamic Premium Logic:** The math behind the premium calculations accurately scales based on hardcoded zone risk factors and user Trust Scores.
+5. **Mock Payments:** Integration with Razorpay (Test Mode) to demonstrate the frictionless checkout flow for gig workers.
+
 ---
 
 ## Development Plan
@@ -529,13 +542,15 @@ To test the Role-Based Access Control out-of-the-box, run `node seedAdmin.js` in
 
 ## 👥 Team
 
-**Team Name:** [Your Team Name]
+**Team Name:** APRAMEYA
 
-| Name | Role | Contact |
-|------|------|---------|
-| Member 1 | Full Stack Developer | email@example.com |
-| Member 2 | AI/ML Engineer | email@example.com |
-| Member 3 | UI/UX Designer | email@example.com |
+| Name                             | Role        |
+|----------------------------------|-------------|
+| INUKURTHI SURYA PRAKASH          | Team Leader |
+| CHAKKAPALLI AKHIL PANVI          | Member      |
+| AMMILINENI SREERANGA VASUDEV     | Member      |
+| KAVALI VENKATA PANEENDRA         | Member      |
+| MUNI VENKATA ROHITH VEMA         | Member      |
 
 ---
 
