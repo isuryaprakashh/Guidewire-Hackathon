@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import { CheckCircle, Clock, XCircle, AlertTriangle, CloudRain, Thermometer, Wind, Shield } from 'lucide-react';
+import { API_URL } from '../config';
 const claimsData = [
   {
     id: 'CLM-2026-0847',
@@ -69,6 +71,38 @@ const claimsData = [
 ];
 
 export default function Claims() {
+  const [exclusionClaim, setExclusionClaim] = useState(null);
+  const [exclusionError, setExclusionError] = useState('');
+
+  useEffect(() => {
+    const runExclusionDemo = async () => {
+      try {
+        setExclusionError('');
+        const res = await fetch(`${API_URL}/claims/trigger`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            zone: '400053',
+            triggerType: 'War-related curfew in city',
+            riskType: 'war',
+            category: 'man-made catastrophe',
+            trustScore: 60,
+          }),
+        });
+        const data = await res.json();
+        if (data?.success && data.claim?.status === 'denied' && data.claim?.statusReason) {
+          setExclusionClaim(data.claim);
+        } else {
+          setExclusionError('Could not demonstrate policy exclusion from API.');
+        }
+      } catch (err) {
+        setExclusionError('Failed to reach claims API for exclusion demo.');
+      }
+    };
+
+    runExclusionDemo();
+  }, []);
+
   const getTriggerIcon = (type) => {
     switch (type) {
       case 'rain': return <CloudRain size={18} />;
@@ -126,6 +160,58 @@ export default function Claims() {
             </div>
           </div>
         </div>
+
+        {/* Live Policy Exclusion (API Demo) */}
+        {exclusionClaim && (
+          <div className="mb-8 glass-card border border-red-200 dark:border-red-500/40 bg-red-50/60 dark:bg-red-500/5">
+            <div className="p-5 md:p-6 flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-red-100 dark:bg-red-500/20 flex items-center justify-center text-red-600 dark:text-red-400">
+                    <XCircle size={20} />
+                  </div>
+                  <div>
+                    <h2 className="text-base md:text-lg font-bold text-slate-900 dark:text-white">
+                      Latest AI Claim Decision — Policy Exclusion
+                    </h2>
+                    <p className="text-xs md:text-sm text-slate-500 dark:text-slate-400">
+                      This claim was automatically rejected because it falls under an excluded peril ({exclusionClaim.exclusionRisk}).
+                    </p>
+                  </div>
+                </div>
+                <span className="px-3 py-1 rounded-full text-[10px] md:text-xs font-bold uppercase tracking-wider bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300">
+                  Policy Exclusion
+                </span>
+              </div>
+
+            <div className="mt-3 text-xs md:text-sm text-slate-700 dark:text-slate-300">
+              <p className="font-semibold mb-1">Reason:</p>
+              <p>{exclusionClaim.statusReason}</p>
+            </div>
+
+            <div className="mt-4 border-t border-red-100 dark:border-red-500/20 pt-3 text-xs md:text-sm text-slate-500 dark:text-slate-400">
+              <p>
+                Trigger:&nbsp;
+                <span className="font-medium text-slate-800 dark:text-slate-100">
+                  {exclusionClaim.trigger}
+                </span>
+                &nbsp; • Zone:&nbsp;
+                <span className="font-mono">{exclusionClaim.zone}</span>
+                &nbsp; • Confidence:&nbsp;
+                <span className="font-semibold text-red-600 dark:text-red-400">
+                  {exclusionClaim.confidenceScore}/100
+                </span>
+              </p>
+            </div>
+            </div>
+          </div>
+        )}
+
+        {exclusionError && (
+          <div className="mb-8 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-surface-900 px-4 py-3 text-xs md:text-sm text-slate-500 dark:text-slate-400">
+            {exclusionError}
+          </div>
+        )}
 
         {/* Claims List */}
         <div className="space-y-6">

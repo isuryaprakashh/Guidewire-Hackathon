@@ -7,11 +7,17 @@ const connectDB = require('./config/db');
 const User = require('./models/User');
 const Policy = require('./models/Policy');
 const Claim = require('./models/Claim');
+const PayoutTransaction = require('./models/PayoutTransaction');
 const Razorpay = require('razorpay');
 const crypto = require('crypto');
 const { calculatePremium, getZoneRiskProfile, getAllZones } = require('./services/premiumEngine');
 const { getWeatherForZone, getForecast, checkTriggers, TRIGGERS } = require('./services/weatherService');
 const { verifyClaimMLBV } = require('./services/fraudDetector');
+const { evaluatePolicyExclusions } = require('./services/policyExclusions');
+const { evaluateUnderwriting } = require('./services/underwritingService');
+const { getPortfolioMetrics } = require('./services/actuarialService');
+const { calculatePayout, processPayoutAndRecord } = require('./services/payoutService');
+const { simulateExtremeScenario } = require('./services/simulationService');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -166,7 +172,8 @@ app.post('/api/payment/create-subscription', authMiddleware, async (req, res) =>
       zone: req.user.zone, 
       platform: req.user.platform, 
       trustScore: req.user.trustScore, 
-      avgDailyEarning: req.user.avgDailyEarning
+      avgDailyEarning: req.user.avgDailyEarning,
+      workerTier: req.user.workerTier,
     });
     const amount = premiumData.weeklyPremium;
 
@@ -217,7 +224,8 @@ app.post('/api/payment/verify', authMiddleware, async (req, res) => {
       zone: req.user.zone, 
       platform: req.user.platform, 
       trustScore: req.user.trustScore, 
-      avgDailyEarning: req.user.avgDailyEarning
+      avgDailyEarning: req.user.avgDailyEarning,
+      workerTier: req.user.workerTier,
     });
     
     const activateUserPolicy = async () => {
@@ -242,6 +250,15 @@ app.post('/api/payment/verify', authMiddleware, async (req, res) => {
         autoRenew: true
       });
     };
+
+    // Actuarial safety check: restrict new policies if portfolio loss ratio > 85%
+    const metrics = await getPortfolioMetrics();
+    if (metrics.lossRatio > 85) {
+      return res.status(403).json({
+        success: false,
+        message: 'New enrolments are temporarily restricted due to high loss ratio. Please try again later.',
+      });
+    }
 
     if (mock) {
       await activateUserPolicy();
@@ -365,8 +382,8 @@ app.post('/api/payment/upgrade-coverage', authMiddleware, async (req, res) => {
 // PREMIUM ROUTES
 // ============================================
 app.post('/api/premium/calculate', (req, res) => {
-  const { zone, platform, trustScore, avgDailyEarning } = req.body;
-  const result = calculatePremium({ zone, platform, trustScore, avgDailyEarning });
+  const { zone, platform, trustScore, avgDailyEarning, workerTier } = req.body;
+  const result = calculatePremium({ zone, platform, trustScore, avgDailyEarning, workerTier });
   res.json({ success: true, ...result });
 });
 
@@ -403,8 +420,55 @@ app.get('/api/triggers', (req, res) => {
 // ============================================
 // CLAIMS ROUTES
 // ============================================
-app.post('/api/claims/trigger', (req, res) => {
-  const { zone, triggerType, weatherData, trustScore, disruptionScore } = req.body;
+app.post('/api/claims/trigger', authMiddleware, async (req, res) => {
+  try {
+  const { zone, triggerType, weatherData, trustScore, disruptionScore, triggerDays } = req.body;
+
+  // Policy exclusions are evaluated before any fraud/MLBV scoring.
+  // This keeps the rest of the claim flow focused on "eligible" claims.
+  const exclusionEval = evaluatePolicyExclusions({
+    triggerType,
+    trigger: req.body.trigger,
+    riskType: req.body.riskType,
+    category: req.body.category,
+  });
+
+  if (exclusionEval.excluded) {
+    const claimView = {
+      claimId: 'CLM-2026-' + String(Math.floor(Math.random() * 10000)).padStart(4, '0'),
+      trigger: triggerType || 'Excluded risk',
+      zone: zone || 'mumbai-andheri',
+      amount: 0,
+      confidenceScore: 0,
+      action: 'excluded_policy',
+      status: 'denied',
+      disruptionScore: disruptionScore || 0,
+      exclusionRisk: exclusionEval.exclusionRisk,
+      statusReason: exclusionEval.exclusionReason,
+      timeline: [
+        { time: new Date(), event: `Policy exclusion matched: ${exclusionEval.exclusionRisk}`, type: 'deny' },
+        { time: new Date(), event: `Claim rejected: ${exclusionEval.exclusionReason}`, type: 'deny' },
+      ],
+      createdAt: new Date(),
+    };
+
+    return res.json({ success: true, claim: claimView });
+  }
+
+  // Underwriting & eligibility: ensure worker has an active policy and meets activity rules
+  const activePolicy = await Policy.findOne({ userId: req.user._id, status: 'active' }).sort({ createdAt: -1 });
+  if (!activePolicy) {
+    return res.status(403).json({ success: false, message: 'No active weekly policy for this worker.' });
+  }
+
+  const uwResult = evaluateUnderwriting(req.user);
+  if (!uwResult.eligible) {
+    return res.status(403).json({
+      success: false,
+      message: 'Underwriting rules not satisfied for claim.',
+      reasons: uwResult.reasons,
+    });
+  }
 
   // Run MLBV verification
   const mlbvResult = verifyClaimMLBV({
@@ -431,30 +495,82 @@ app.post('/api/claims/trigger', (req, res) => {
     finalConfidence -= 20; // Penalize low trust users
   }
 
-  const claim = {
+  // Settlement pipeline: only proceed to payout for auto-approve or fast track
+  const status = finalConfidence >= 80 ? 'approved' : finalConfidence >= 40 ? 'review' : 'denied';
+
+  // Create Claim record in DB
+  const claimDoc = await Claim.create({
     claimId: 'CLM-2026-' + String(Math.floor(Math.random() * 10000)).padStart(4, '0'),
-    trigger: triggerType || 'Disruption Score > 75',
-    zone: zone || 'mumbai-andheri',
-    amount: Math.round(800 * (0.5 + Math.random() * 0.5)), // 50-100% of daily avg
+    userId: req.user._id,
+    policyId: activePolicy._id,
+    trigger: { type: triggerType || 'Disruption Score > 75' },
+    zone: zone || req.user.zone,
+    amount: 0, // updated after payout calc
+    status,
     confidenceScore: finalConfidence,
-    action: mlbvResult.action,
-    status: finalConfidence >= 80 ? 'approved' : finalConfidence >= 40 ? 'review' : 'denied',
-    disruptionScore: disruptionScore || 85,
     mlbvSignals: mlbvResult.signals,
     timeline: [
       { time: new Date(), event: `Trigger detected: ${triggerType} in ${zone}`, type: 'trigger' },
       { time: new Date(), event: `MLBV verification — ${Object.keys(mlbvResult.signals).length} signals analyzed`, type: 'verify' },
       ...(trustBonus > 0 ? [{ time: new Date(), event: `High Trust Score (+15% Confidence Boost)`, type: 'verify' }] : []),
-      { time: new Date(), event: `Confidence: ${finalConfidence}/100 — ${mlbvResult.action.replace(/_/g, ' ')}`, type: finalConfidence >= 80 ? 'approve' : finalConfidence >= 40 ? 'review' : 'deny' },
+      { time: new Date(), event: `Confidence: ${finalConfidence}/100 — ${mlbvResult.action.replace(/_/g, ' ')}`, type: status === 'approved' ? 'approve' : status === 'review' ? 'review' : 'deny' },
     ],
-    createdAt: new Date()
-  };
+  });
 
-  if (claim.status === 'approved') {
-    claim.timeline.push({ time: new Date(), event: `Payout of ₹${claim.amount} initiated to UPI`, type: 'payout' });
+  let payoutInfo = null;
+  let transaction = null;
+
+  if (status === 'approved') {
+    // Payout calculation & mock settlement
+    const payoutCalc = calculatePayout({
+      avgDailyEarning: req.user.avgDailyEarning,
+      triggerDays,
+    });
+
+    claimDoc.amount = payoutCalc.amount;
+    claimDoc.status = 'paid';
+    claimDoc.timeline.push({
+      time: new Date(),
+      event: `Payout of ₹${payoutCalc.amount} initiated (${payoutCalc.days} day(s) × ₹${payoutCalc.perDay}/day)`,
+      type: 'payout',
+    });
+    await claimDoc.save();
+
+    transaction = await processPayoutAndRecord({
+      user: req.user,
+      policy: activePolicy,
+      claim: claimDoc,
+      payoutAmount: payoutCalc.amount,
+      perDay: payoutCalc.perDay,
+      triggerDays: payoutCalc.days,
+      method: 'UPI',
+    });
+
+    payoutInfo = {
+      amount: payoutCalc.amount,
+      perDay: payoutCalc.perDay,
+      triggerDays: payoutCalc.days,
+      method: transaction.method,
+      reference: transaction.channelRef,
+    };
   }
 
-  res.json({ success: true, claim });
+  const claimView = {
+    claimId: claimDoc.claimId,
+    status: claimDoc.status,
+    confidenceScore: claimDoc.confidenceScore,
+    zone: claimDoc.zone,
+    trigger: claimDoc.trigger.type,
+    amount: claimDoc.amount,
+    timeline: claimDoc.timeline,
+    payout: payoutInfo,
+  };
+
+  res.json({ success: true, claim: claimView });
+} catch (error) {
+  console.error('Claim trigger error:', error);
+  res.status(500).json({ success: false, message: error.message });
+}
 });
 
 app.get('/api/claims/history', (req, res) => {
@@ -535,6 +651,22 @@ app.get('/api/analytics/predictions', authMiddleware, adminMiddleware, (req, res
       { zone: 'Chennai', event: 'Cyclone Watch', probability: 34, impact: 45000, date: 'Next week' },
     ]
   });
+});
+
+// Extreme scenario simulation (e.g., 14-day rain, AQI spike)
+app.post('/api/analytics/simulate', authMiddleware, adminMiddleware, async (req, res) => {
+  try {
+    const { type, avgDailyEarning, exposedWorkers } = req.body;
+    const result = await simulateExtremeScenario({
+      type: type || '14_day_continuous_rain',
+      avgDailyEarning: avgDailyEarning || 1000,
+      exposedWorkers: exposedWorkers || 1000,
+    });
+    res.json({ success: true, ...result });
+  } catch (error) {
+    console.error('Simulation error:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
 });
 
 // ============================================

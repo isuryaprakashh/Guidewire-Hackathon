@@ -25,19 +25,38 @@ const PERSONA_FACTORS = {
   'Flipkart': 0.9,
 };
 
-const BASE_RATE = 99; // Base weekly premium in INR
+const BASE_RATE = 99; // Legacy base weekly premium in INR
 const MAX_TRUST_DISCOUNT = 0.30; // 30% max discount
+
+const { calculateWeeklyPremiumFromActuarialInputs } = require('./pricingService');
 
 /**
  * Calculate weekly premium for a worker
  */
-function calculatePremium({ zone, platform, trustScore = 50, avgDailyEarning = 1000 }) {
+function calculatePremium({ zone, platform, trustScore = 50, avgDailyEarning = 1000, workerTier = 'standard' }) {
   const zoneData = ZONE_RISK_DATA[zone] || { risk: 1.0, label: 'MEDIUM', factors: [] };
   const zoneMultiplier = zoneData.risk;
   const personaFactor = PERSONA_FACTORS[platform] || 1.0;
   const trustDiscount = Math.min((trustScore / 100) * MAX_TRUST_DISCOUNT, MAX_TRUST_DISCOUNT);
 
-  const weeklyPremium = Math.round(BASE_RATE * zoneMultiplier * personaFactor * (1 - trustDiscount));
+  // Approximate trigger probability from zone risk (1.0 = medium ≈ 10% weekly trigger probability)
+  const triggerProbability = 0.1 * zoneMultiplier; // kept very simple for hackathon
+  const exposureDays = 5;
+
+  // Tier multiplier: low tier = riskier (higher premium), high tier = more stable (slightly lower)
+  const tierMultipliers = { low: 1.2, standard: 1.0, high: 0.85 };
+  const tierMultiplier = tierMultipliers[workerTier] || 1.0;
+
+  const actuarialPremium = calculateWeeklyPremiumFromActuarialInputs({
+    triggerProbability,
+    avgIncomeLossPerDay: avgDailyEarning,
+    exposureDays,
+    tierMultiplier,
+    cityRiskMultiplier: zoneMultiplier,
+  });
+
+  // Apply existing platform and trust adjustments on top
+  const weeklyPremium = Math.round(actuarialPremium * personaFactor * (1 - trustDiscount));
   const weeklyCoverage = avgDailyEarning * 5; // 5 working days coverage
 
   return {

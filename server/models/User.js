@@ -11,6 +11,12 @@ const userSchema = new mongoose.Schema({
   upiId: { type: String, required: true },
   avgDailyEarning: { type: Number, default: 1000 },
   role: { type: String, enum: ['worker', 'admin'], default: 'worker' },
+  // Underwriting & activity
+  isActiveGigWorker: { type: Boolean, default: true },
+  activeDaysLast30: { type: Number, default: 0 }, // days with deliveries in last 30 days
+  workerTier: { type: String, enum: ['low', 'standard', 'high'], default: 'standard' },
+  typicalShiftStartHour: { type: Number, default: 10 }, // 24h clock, e.g. 10 = 10:00
+  typicalShiftEndHour: { type: Number, default: 22 },   // e.g. 22 = 22:00
   trustScore: { type: Number, default: 50, min: 0, max: 100 },
   riskProfile: {
     zoneRisk: { type: Number, default: 1.0 },

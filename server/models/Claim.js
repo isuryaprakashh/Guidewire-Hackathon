@@ -18,6 +18,8 @@ const claimSchema = new mongoose.Schema({
     enum: ['triggered', 'verifying', 'approved', 'review', 'denied', 'paid'],
     default: 'triggered'
   },
+  exclusionRisk: { type: String, default: null },
+  statusReason: { type: String, default: null },
   confidenceScore: { type: Number, min: 0, max: 100 },
   mlbvSignals: {
     deviceSensor: { score: Number, details: String },
