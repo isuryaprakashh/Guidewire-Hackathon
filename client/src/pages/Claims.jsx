@@ -78,9 +78,17 @@ export default function Claims() {
     const runExclusionDemo = async () => {
       try {
         setExclusionError('');
+        const token = localStorage.getItem('gigshield_token');
+        if (!token) {
+          setExclusionError('Login required to run live exclusion demo.');
+          return;
+        }
         const res = await fetch(`${API_URL}/claims/trigger`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`,
+          },
           body: JSON.stringify({
             zone: '400053',
             triggerType: 'War-related curfew in city',

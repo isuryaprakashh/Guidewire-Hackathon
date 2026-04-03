@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Shield, Zap, Brain, TrendingUp, CloudRain, AlertTriangle, ChevronRight, CheckCircle, Users, IndianRupee, Clock } from 'lucide-react';
+import { Shield, Zap, Brain, TrendingUp, CloudRain, AlertTriangle, ChevronRight, CheckCircle, XCircle, Users, IndianRupee, Clock } from 'lucide-react';
 
 export default function Landing() {
   return (
@@ -139,6 +139,55 @@ export default function Landing() {
               </div>
               <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-3">Auto-Protected</h3>
               <p className="text-slate-600 dark:text-slate-400 text-sm">When our AI detects a disruption in your zone, your payout is auto-credited to UPI. Zero claims to file.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Coverage & Exclusions */}
+      <section className="py-20 bg-white dark:bg-surface-900">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center max-w-3xl mx-auto mb-12">
+            <h2 className="text-3xl md:text-5xl font-heading font-bold text-slate-900 dark:text-white mb-4">
+              What your policy <span className="text-gradient">covers</span> and <span className="text-red-500">does not cover</span>
+            </h2>
+            <p className="text-slate-600 dark:text-slate-400">
+              Clear coverage rules help workers understand payouts upfront and avoid surprises during claim settlement.
+            </p>
+          </div>
+
+          <div className="grid md:grid-cols-2 gap-6">
+            <div className="glass-card p-7 border border-emerald-200 dark:border-emerald-500/20">
+              <div className="flex items-center gap-3 mb-5">
+                <div className="w-10 h-10 rounded-full bg-emerald-100 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                  <CheckCircle size={20} />
+                </div>
+                <h3 className="text-xl font-bold text-slate-900 dark:text-white">Covered</h3>
+              </div>
+              <ul className="space-y-3 text-sm text-slate-600 dark:text-slate-300">
+                <li className="flex items-start gap-2"><CheckCircle size={16} className="text-emerald-500 mt-0.5 shrink-0" /> Heavy rainfall and flooding disruptions in insured zone</li>
+                <li className="flex items-start gap-2"><CheckCircle size={16} className="text-emerald-500 mt-0.5 shrink-0" /> Severe AQI and extreme heat events crossing trigger thresholds</li>
+                <li className="flex items-start gap-2"><CheckCircle size={16} className="text-emerald-500 mt-0.5 shrink-0" /> City/zone matched events during insured worker activity window</li>
+                <li className="flex items-start gap-2"><CheckCircle size={16} className="text-emerald-500 mt-0.5 shrink-0" /> Auto payout calculation based on trigger days and policy terms</li>
+              </ul>
+            </div>
+
+            <div className="glass-card p-7 border border-red-200 dark:border-red-500/20">
+              <div className="flex items-center gap-3 mb-5">
+                <div className="w-10 h-10 rounded-full bg-red-100 dark:bg-red-500/20 text-red-600 dark:text-red-400 flex items-center justify-center">
+                  <XCircle size={20} />
+                </div>
+                <h3 className="text-xl font-bold text-slate-900 dark:text-white">Not Covered (Policy Exclusions)</h3>
+              </div>
+              <ul className="space-y-3 text-sm text-slate-600 dark:text-slate-300">
+                <li className="flex items-start gap-2"><XCircle size={16} className="text-red-500 mt-0.5 shrink-0" /> War or armed conflict-related losses</li>
+                <li className="flex items-start gap-2"><XCircle size={16} className="text-red-500 mt-0.5 shrink-0" /> Terrorism-related events</li>
+                <li className="flex items-start gap-2"><XCircle size={16} className="text-red-500 mt-0.5 shrink-0" /> Pandemic / epidemic public health emergencies</li>
+                <li className="flex items-start gap-2"><XCircle size={16} className="text-red-500 mt-0.5 shrink-0" /> Nuclear and radiation-related incidents</li>
+              </ul>
+              <p className="mt-5 text-xs text-slate-500 dark:text-slate-400">
+                Excluded-risk claims are auto-rejected by policy checks before fraud scoring and payout.
+              </p>
             </div>
           </div>
         </div>
