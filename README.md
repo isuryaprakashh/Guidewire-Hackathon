@@ -24,8 +24,9 @@
 7. [AI/ML Integration](#aiml-integration)
 8. [Adversarial Defense & Anti-Spoofing Strategy](#adversarial-defense--anti-spoofing-strategy)
 9. [Tech Stack & Architecture](#tech-stack--architecture)
-10. [Development Plan](#development-plan)
-11. [Getting Started](#getting-started)
+10. [Recent Backend Enhancements](#recent-backend-enhancements-apr-2026)
+11. [Development Plan](#development-plan)
+12. [Getting Started](#getting-started)
 
 ---
 
@@ -461,6 +462,85 @@ To prove this isn't just vaporware, our MVP delivered today features:
 3. **Live API Integrations:** Real-time fetches to OpenWeatherMap to simulate parametric trigger logic. 
 4. **Dynamic Premium Logic:** The math behind the premium calculations accurately scales based on hardcoded zone risk factors and user Trust Scores.
 5. **Mock Payments:** Integration with Razorpay (Test Mode) to demonstrate the frictionless checkout flow for gig workers.
+
+---
+
+## Recent Backend Enhancements (Apr 2026)
+
+To align the product with practical parametric insurance operations, the backend now includes a modular underwriting, pricing, actuarial, and settlement pipeline.
+
+### 1) Underwriting System
+- Added worker eligibility fields in `server/models/User.js`:
+  - `isActiveGigWorker`
+  - `activeDaysLast30`
+  - `workerTier` (`low` / `standard` / `high`)
+  - `typicalShiftStartHour` and `typicalShiftEndHour`
+- Added `server/services/underwritingService.js` to:
+  - validate active gig-worker status,
+  - enforce minimum activity-day rules,
+  - assign worker tier.
+
+### 2) Policy Exclusions in Claim Flow
+- Added `server/services/policyExclusions.js`.
+- Claims are now denied early for excluded risks:
+  - war,
+  - terrorism,
+  - pandemic,
+  - nuclear/radiation.
+- Claim responses now include a clear `statusReason` for excluded claims.
+
+### 3) Actuarial Pricing Model (Weekly)
+- Added `server/services/pricingService.js` with formula:
+
+```text
+premium = trigger_probability × avg_income_loss_per_day × exposure_days
+```
+
+- `server/services/premiumEngine.js` now applies:
+  - city/zone risk multiplier,
+  - worker-tier multiplier,
+  - platform and trust adjustments.
+
+### 4) Actuarial Guardrail (Loss Ratio / BCR)
+- Added `server/services/actuarialService.js` to track:
+  - total premium collected,
+  - total claims paid,
+  - portfolio loss ratio.
+- New policy activations are restricted when loss ratio exceeds **85%**.
+
+### 5) Settlement Pipeline (End-to-End)
+Claims now follow a structured flow in `POST /api/claims/trigger`:
+1. Trigger/policy exclusion check  
+2. Eligibility + active policy check  
+3. Fraud verification (MLBV)  
+4. Payout calculation  
+5. Mock transfer processing (UPI)  
+6. Claim + payout transaction recording
+
+### 6) Payout Calculation + Transaction Logging
+- Added `server/services/payoutService.js`:
+  - payout calculation:
+
+```text
+payout = fixed_amount_per_day × number_of_trigger_days
+```
+
+  - mock payment processing + transaction creation.
+- Added `server/models/PayoutTransaction.js` for payout audit history.
+- Extended `server/models/Claim.js` with:
+  - `statusReason`,
+  - `exclusionRisk`.
+
+### 7) Extreme Scenario Simulation
+- Added `server/services/simulationService.js`.
+- Added admin endpoint `POST /api/analytics/simulate` to project stress scenarios such as:
+  - `14_day_continuous_rain`
+  - `aqi_spike_week`
+- Returns projected payouts and updated loss ratio impact without mutating production data.
+
+### 8) Frontend Updates
+- Claims page now supports authenticated exclusion demo call and shows policy exclusion decisions.
+- Landing page includes a dedicated **What is Covered / What is Not Covered** section with exclusion visibility.
 
 ---
 
