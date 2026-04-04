@@ -107,6 +107,25 @@ export default function Dashboard() {
     { id: 1, type: 'alert', text: 'Your account is pending premium payment.', amount: '', time: 'Now', icon: '⚠️' }
   ];
 
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [hasVerified, setHasVerified] = useState(false);
+
+  const handleVerify = () => {
+    setIsVerifying(true);
+    setTimeout(() => {
+      setIsVerifying(false);
+      setHasVerified(true);
+      // Simulate trust score increase
+      if (user) {
+        const newUser = { ...user, trustScore: Math.min(100, (user.trustScore || 74) + 1) };
+        setUser(newUser);
+        localStorage.setItem('gigshield_user', JSON.stringify(newUser));
+      }
+    }, 1500);
+  };
+
+  const showVerificationPrompt = forecast.some(d => d.rain > 80 && d.day === 'Wed'); // Simulated threshold for today
+
   return (
     <div className="min-h-screen pt-24 pb-12 bg-slate-50 dark:bg-surface-950 animate-fade-in">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -204,6 +223,54 @@ export default function Dashboard() {
                     <Area type="monotone" dataKey="protected" stroke="#10b981" fill="url(#colorProtected)" strokeWidth={3} name="Income Protected" />
                   </AreaChart>
                 </ResponsiveContainer>
+              </div>
+            </div>
+
+            {/* Community Consensus Widget (New for Phase 2) */}
+            <div className="glass-card p-6 border-l-4 border-brand-500 overflow-hidden relative">
+              <div className="absolute -right-6 -top-6 w-32 h-32 bg-brand-500/5 rounded-full blur-3xl"></div>
+              <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 relative z-10">
+                <div className="flex-1">
+                  <div className="flex items-center gap-2 mb-2">
+                    <Users size={18} className="text-brand-500" />
+                    <h3 className="text-lg font-bold text-slate-900 dark:text-white">Community Consensus</h3>
+                    <span className="animate-pulse flex h-2 w-2 rounded-full bg-emerald-500"></span>
+                  </div>
+                  <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed max-w-md">
+                    Our "Human Sensor Network" is active. There are <strong className="text-brand-600 dark:text-brand-400">128 active workers</strong> in your zone providing ground-truth data.
+                  </p>
+                </div>
+
+                <div className="shrink-0 w-full md:w-auto">
+                  {hasVerified ? (
+                    <div className="flex items-center gap-2 px-6 py-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold border border-emerald-100 dark:border-emerald-500/20">
+                      <CheckCircle size={18} /> Verified 
+                    </div>
+                  ) : (
+                    <button 
+                      onClick={handleVerify}
+                      disabled={isVerifying || !showVerificationPrompt}
+                      className={`group relative overflow-hidden flex items-center justify-center gap-3 px-8 py-3 rounded-xl font-bold transition-all ${showVerificationPrompt ? 'bg-brand-600 text-white hover:bg-brand-700 shadow-lg shadow-brand-500/20' : 'bg-slate-100 text-slate-400 dark:bg-surface-800 cursor-not-allowed border border-slate-200 dark:border-slate-800'}`}
+                    >
+                      {isVerifying ? (
+                        <>
+                          <div className="h-4 w-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+                          Reporting...
+                        </>
+                      ) : (
+                        <>
+                          <Activity size={18} className={showVerificationPrompt ? 'animate-pulse' : ''} />
+                          Report Status
+                        </>
+                      )}
+                      {!showVerificationPrompt && (
+                        <div className="absolute inset-0 flex items-center justify-center bg-slate-100 dark:bg-surface-800 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <span className="text-[10px] uppercase">Wait for disruption</span>
+                        </div>
+                      )}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 

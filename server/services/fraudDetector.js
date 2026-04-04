@@ -156,22 +156,34 @@ function checkPlatformActivity(platformData) {
  */
 function analyzeCrowdPatterns(zone, timestamp) {
   // In production: query recent claims in same zone within time window
-  // For demo: simulate normal patterns
-  const simulatedClaimsInWindow = Math.floor(Math.random() * 20);
-  const normalBaseline = 10;
-  const stdDev = 3;
+  // For demo: simulate varying levels of worker consensus
+  const simulatedClaimsInWindow = Math.floor(Math.random() * 30);
+  
+  let score;
+  let status;
 
-  let score = 80;
-
-  if (simulatedClaimsInWindow > normalBaseline + (3 * stdDev)) {
-    score = 20; // 3σ anomaly
-  } else if (simulatedClaimsInWindow > normalBaseline + (2 * stdDev)) {
-    score = 50; // 2σ anomaly
+  if (simulatedClaimsInWindow >= 8 && simulatedClaimsInWindow <= 18) {
+    // POWERFUL CONSENSUS: Multiple workers in the same zone are affected
+    score = 95;
+    status = 'HIGH CONSENSUS';
+  } else if (simulatedClaimsInWindow > 18) {
+    // SYNDICATE ANOMALY: Too many claims too fast (Statistical Outlier) 
+    score = 30;
+    status = 'SYNDICATE ANOMALY';
+  } else if (simulatedClaimsInWindow >= 3) {
+    // MODERATE CONSENSUS
+    score = 75;
+    status = 'MODERATE CONSENSUS';
+  } else {
+    // ISOLATED CLAIM: Low crowd verification
+    score = 50;
+    status = 'ISOLATED';
   }
 
   return {
     score,
-    details: `${simulatedClaimsInWindow} claims in zone within 30-min window (baseline: ${normalBaseline})`
+    consensusLevel: status,
+    details: `${simulatedClaimsInWindow} claims in zone ${zone} within 30-min window (Consensus Level: ${status})`
   };
 }
 

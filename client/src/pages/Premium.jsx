@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Calculator, MapPin, Shield, TrendingDown, Info, ChevronRight, Star } from 'lucide-react';
+import { Calculator, MapPin, Shield, TrendingDown, Info, ChevronRight, Star, FileText } from 'lucide-react';
 import { API_URL } from '../config';
+import PolicyTerms from '../components/PolicyTerms';
 
 const zoneData = {
   '400053': { name: 'Andheri East, Mumbai (400053)', risk: 1.6, label: 'HIGH', color: 'danger', factors: ['Flood-prone (Mithi river)', 'Heavy monsoon rainfall', 'Waterlogging hotspot'] },
@@ -24,6 +25,8 @@ export default function Premium() {
   const [trustScore, setTrustScore] = useState(savedUser.trustScore || 50);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [isTermsOpen, setIsTermsOpen] = useState(false);
+  const [agreedToTerms, setAgreedToTerms] = useState(false);
 
   const token = localStorage.getItem('gigshield_token');
   
@@ -62,6 +65,10 @@ export default function Premium() {
   };
 
   const handleUpgradePayment = async () => {
+    if (!agreedToTerms) {
+      setError('Please review and agree to the policy terms.');
+      return;
+    }
     if (!token) {
       navigate('/login');
       return;
@@ -92,7 +99,7 @@ export default function Premium() {
         key: orderData.key_id || import.meta.env.VITE_RAZORPAY_KEY_ID || 'rzp_test_placeholder',
         amount: orderData.order.amount,
         currency: orderData.order.currency,
-        name: 'GigShield AI in Premium',
+        name: 'GigShield AI — Premium',
         description: 'Instant Upgraded Coverage',
         order_id: orderData.order.id,
         handler: async function (response) {
@@ -205,12 +212,15 @@ export default function Premium() {
 
             {/* Formula Explanation */}
             <div className="glass-card p-6 bg-slate-50 dark:bg-surface-900 border-dashed border-2">
-              <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-3">💡 How We Calculate Your Premium</h3>
+              <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2">
+                <Shield className="text-brand-500" size={20} /> 
+                Actuarial Core
+              </h3>
               <div className="bg-white dark:bg-surface-950 px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-800 font-mono text-sm text-brand-600 dark:text-brand-400 mb-4 overflow-x-auto whitespace-nowrap">
                 Premium = Base × ZoneRisk × PlatformFactor × (1 - TrustDiscount)
               </div>
               <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                Our AI model analyzes <strong className="text-slate-900 dark:text-white">historical weather data</strong>, <strong className="text-slate-900 dark:text-white">zone-level disruption frequency</strong>, and your <strong className="text-slate-900 dark:text-white">personal claim history</strong> to calculate the fairest possible premium. High-risk zones cost more, but your Trust Score can save you up to 30%.
+                Our AI model analyzes <strong className="text-slate-900 dark:text-white">historical weather data</strong>, <strong className="text-slate-900 dark:text-white">zone-level disruption frequency</strong>, and your <strong className="text-slate-900 dark:text-white">personal claim history</strong> to calculate the fairest possible premium.
               </p>
             </div>
           </div>
@@ -264,6 +274,20 @@ export default function Premium() {
                       <span>Estimated Monthly Cost</span>
                       <span>₹{(weeklyPremium * 4).toLocaleString()}/mo</span>
                     </div>
+
+                    <div className="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800">
+                      <label className="flex items-start gap-3 cursor-pointer group">
+                        <input 
+                          type="checkbox" 
+                          className="mt-1 w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer"
+                          checked={agreedToTerms}
+                          onChange={(e) => setAgreedToTerms(e.target.checked)}
+                        />
+                        <span className="text-xs text-slate-500 dark:text-slate-400 leading-normal group-hover:text-slate-700 dark:group-hover:text-slate-300 transition-colors">
+                          I have read and agree to the <button type="button" onClick={() => setIsTermsOpen(true)} className="text-brand-600 dark:text-brand-400 font-bold hover:underline">Standard Policy Terms</button> including standard exclusions.
+                        </span>
+                      </label>
+                    </div>
                   </div>
                 ) : (
                   <div className="text-center py-8 text-slate-400 dark:text-slate-500 space-y-3">
@@ -273,8 +297,8 @@ export default function Premium() {
                 )}
 
                 <button 
-                  className="w-full mt-8 py-4 rounded-xl bg-brand-600 text-white font-bold hover:bg-brand-700 shadow-md shadow-brand-500/20 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2"
-                  disabled={!zone || loading}
+                  className="w-full mt-6 py-4 rounded-xl bg-brand-600 text-white font-bold hover:bg-brand-700 shadow-md shadow-brand-500/20 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2"
+                  disabled={!zone || loading || !agreedToTerms}
                   onClick={token ? handleUpgradePayment : () => navigate('/register')}
                 >
                   {loading ? 'Processing...' : (token ? 'Pay & Upgrade Coverage' : 'Sign Up to Get Covered')} 
@@ -304,6 +328,8 @@ export default function Premium() {
 
         </div>
       </div>
+
+      <PolicyTerms isOpen={isTermsOpen} onClose={() => setIsTermsOpen(false)} />
     </div>
   );
 }
