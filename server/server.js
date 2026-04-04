@@ -12,7 +12,7 @@ const Razorpay = require('razorpay');
 const crypto = require('crypto');
 const { calculatePremium, getZoneRiskProfile, getAllZones } = require('./services/premiumEngine');
 const { getWeatherForZone, getForecast, checkTriggers, TRIGGERS } = require('./services/weatherService');
-const { verifyClaimMLBV } = require('./services/fraudDetector');
+const { analyzeClaimFraudExplainable, toStoredFraudDetails } = require('./services/explainableAI');
 const { evaluatePolicyExclusions } = require('./services/policyExclusions');
 const { evaluateUnderwriting } = require('./services/underwritingService');
 const { getPortfolioMetrics } = require('./services/actuarialService');
@@ -434,25 +434,65 @@ app.post('/api/claims/trigger', authMiddleware, async (req, res) => {
   });
 
   if (exclusionEval.excluded) {
+    const exclusionPayload = {
+      processingNote: 'POLICY_EXCLUSION_RULE_ALREADY_APPLIED',
+      exclusionType: exclusionEval.exclusionRisk,
+      exclusionReasonFromPolicy: exclusionEval.exclusionReason,
+      trigger: triggerType || null,
+      triggerDetail: req.body.trigger ?? null,
+      zone: zone || req.user?.zone || null,
+      riskType: req.body.riskType ?? null,
+      category: req.body.category ?? null,
+      disruptionScore: disruptionScore ?? null,
+      user: req.user
+        ? {
+            name: req.user.name,
+            platform: req.user.platform,
+            zone: req.user.zone,
+            trustScore: req.user.trustScore,
+            activeDaysLast30: req.user.activeDaysLast30,
+            workerTier: req.user.workerTier,
+          }
+        : {},
+    };
+
+    const exclusionAi = await analyzeClaimFraudExplainable(exclusionPayload, { mode: 'exclusion' });
+    const aiExplanation = exclusionAi.explanation;
+    const confidenceScore = Math.round(
+      Math.max(0, Math.min(1, exclusionAi.confidence)) * 100,
+    );
+
     const claimView = {
       claimId: 'CLM-2026-' + String(Math.floor(Math.random() * 10000)).padStart(4, '0'),
       trigger: triggerType || 'Excluded risk',
-      zone: zone || 'mumbai-andheri',
+      zone: zone || req.user?.zone || 'mumbai-andheri',
       amount: 0,
-      confidenceScore: 0,
       action: 'excluded_policy',
       status: 'denied',
       disruptionScore: disruptionScore || 0,
       exclusionRisk: exclusionEval.exclusionRisk,
       statusReason: exclusionEval.exclusionReason,
+      aiExplanation,
+      confidenceScore,
       timeline: [
         { time: new Date(), event: `Policy exclusion matched: ${exclusionEval.exclusionRisk}`, type: 'deny' },
         { time: new Date(), event: `Claim rejected: ${exclusionEval.exclusionReason}`, type: 'deny' },
+        { time: new Date(), event: 'AI explanation generated', type: 'info' },
       ],
       createdAt: new Date(),
     };
 
-    return res.json({ success: true, claim: claimView });
+    console.log('[claim pipeline]', { stage: 'POLICY_EXCLUSION', outcome: 'REJECTED', exclusionType: exclusionEval.exclusionRisk });
+
+    return res.json({
+      success: true,
+      status: 'REJECTED',
+      stage: 'POLICY_EXCLUSION',
+      reason: exclusionEval.exclusionReason,
+      aiExplanation,
+      confidenceScore,
+      claim: claimView,
+    });
   }
 
   // Underwriting & eligibility: ensure worker has an active policy and meets activity rules
@@ -470,50 +510,150 @@ app.post('/api/claims/trigger', authMiddleware, async (req, res) => {
     });
   }
 
-  // Run MLBV verification
-  const mlbvResult = verifyClaimMLBV({
-    zone,
-    sensorData: req.body.sensorData || null,
-    weatherData: { sources: [
-      { name: 'OpenWeatherMap', confirms: true },
-      { name: 'IMD', confirms: true },
-      { name: 'Weather Station', confirms: Math.random() > 0.2 },
-      { name: 'Crowd Reports', confirms: Math.random() > 0.3 },
-    ]},
-    networkData: req.body.networkData || { cellTowerMatch: true, wifiIsOutdoor: true },
-    platformData: req.body.platformData || { wasLoggedIn: true, lastDeliveryWithinHour: true, platformSuspendedZone: true },
-    timestamp: new Date(),
+  const effectiveTrust = trustScore ?? req.user.trustScore ?? 50;
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  const claimsSubmittedLast30Days = await Claim.countDocuments({
+    userId: req.user._id,
+    createdAt: { $gte: thirtyDaysAgo },
   });
 
-  // Trust Score boosts ML confidence logic
-  let finalConfidence = mlbvResult.confidenceScore;
-  let trustBonus = 0;
-  if (trustScore > 70) {
-    trustBonus = 15;
-    finalConfidence = Math.min(finalConfidence + trustBonus, 99);
-  } else if (trustScore < 30) {
-    finalConfidence -= 20; // Penalize low trust users
+  const payoutPreview = calculatePayout({
+    avgDailyEarning: req.user.avgDailyEarning,
+    triggerDays,
+  });
+
+  const weatherConsensusSources = [
+    { name: 'OpenWeatherMap', confirms: true },
+    { name: 'IMD', confirms: true },
+    { name: 'Weather Station', confirms: Math.random() > 0.2 },
+    { name: 'Crowd Reports', confirms: Math.random() > 0.3 },
+  ];
+
+  const claimPayload = {
+    zone: zone || req.user.zone,
+    triggerType: triggerType || 'Disruption Score > 75',
+    projectedPayout: {
+      amount: payoutPreview.amount,
+      perDay: payoutPreview.perDay,
+      triggerDays: payoutPreview.days,
+    },
+    claimTiming: {
+      submittedAt: new Date().toISOString(),
+      localHour: new Date().getHours(),
+    },
+    frequency: {
+      claimsSubmittedLast30Days,
+    },
+    trustAndDisruption: {
+      trustScore: effectiveTrust,
+      disruptionScore: disruptionScore ?? null,
+    },
+    userBehavior: {
+      platform: req.user.platform,
+      activeDaysLast30: req.user.activeDaysLast30,
+      workerTier: req.user.workerTier,
+      typicalShiftStartHour: req.user.typicalShiftStartHour,
+      typicalShiftEndHour: req.user.typicalShiftEndHour,
+      isActiveGigWorker: req.user.isActiveGigWorker,
+      avgDailyEarning: req.user.avgDailyEarning,
+    },
+    deviceAndNetwork: {
+      sensorData: req.body.sensorData || null,
+      networkData: req.body.networkData || { cellTowerMatch: true, wifiIsOutdoor: true },
+      platformActivity: req.body.platformData || {
+        wasLoggedIn: true,
+        lastDeliveryWithinHour: true,
+        platformSuspendedZone: true,
+      },
+    },
+    weatherConsensus: { sources: weatherConsensusSources },
+  };
+
+  const aiFraudResult = await analyzeClaimFraudExplainable(claimPayload);
+  const fraudDetails = toStoredFraudDetails(aiFraudResult);
+
+  if (aiFraudResult.fraud) {
+    const claimDoc = await Claim.create({
+      claimId: 'CLM-2026-' + String(Math.floor(Math.random() * 10000)).padStart(4, '0'),
+      userId: req.user._id,
+      policyId: activePolicy._id,
+      trigger: { type: triggerType || 'Disruption Score > 75' },
+      zone: zone || req.user.zone,
+      amount: 0,
+      status: 'rejected',
+      confidenceScore: Math.round(Math.max(0, Math.min(1, aiFraudResult.confidence)) * 100),
+      fraudDetails,
+      statusReason: 'Automated explainable fraud assessment flagged this claim.',
+      timeline: [
+        {
+          time: new Date(),
+          event: `Trigger detected: ${triggerType || 'Disruption'} in ${zone || req.user.zone}`,
+          type: 'trigger',
+        },
+        { time: new Date(), event: 'Gemini explainable fraud check — elevated risk', type: 'flag' },
+        { time: new Date(), event: 'Claim rejected at FRAUD_CHECK stage', type: 'deny' },
+      ],
+    });
+
+    const claimView = {
+      claimId: claimDoc.claimId,
+      status: claimDoc.status,
+      confidenceScore: claimDoc.confidenceScore,
+      zone: claimDoc.zone,
+      trigger: claimDoc.trigger.type,
+      amount: claimDoc.amount,
+      timeline: claimDoc.timeline,
+      fraudDetails: claimDoc.fraudDetails,
+      statusReason: claimDoc.statusReason,
+    };
+
+    console.log('[claim pipeline]', { claimId: claimDoc.claimId, stage: 'FRAUD_CHECK', outcome: 'REJECTED' });
+
+    return res.json({
+      success: true,
+      status: 'REJECTED',
+      stage: 'FRAUD_CHECK',
+      reason: claimDoc.statusReason,
+      fraudDetails: claimDoc.fraudDetails,
+      claim: claimView,
+    });
   }
 
-  // Settlement pipeline: only proceed to payout for auto-approve or fast track
+  let finalConfidence = Math.round(Math.max(0, Math.min(1, aiFraudResult.confidence)) * 100);
+  let trustBonus = 0;
+  if (effectiveTrust > 70) {
+    trustBonus = 15;
+    finalConfidence = Math.min(finalConfidence + trustBonus, 99);
+  } else if (effectiveTrust < 30) {
+    finalConfidence -= 20;
+  }
+  finalConfidence = Math.max(0, Math.min(100, finalConfidence));
+
   const status = finalConfidence >= 80 ? 'approved' : finalConfidence >= 40 ? 'review' : 'denied';
 
-  // Create Claim record in DB
   const claimDoc = await Claim.create({
     claimId: 'CLM-2026-' + String(Math.floor(Math.random() * 10000)).padStart(4, '0'),
     userId: req.user._id,
     policyId: activePolicy._id,
     trigger: { type: triggerType || 'Disruption Score > 75' },
     zone: zone || req.user.zone,
-    amount: 0, // updated after payout calc
+    amount: 0,
     status,
     confidenceScore: finalConfidence,
-    mlbvSignals: mlbvResult.signals,
+    fraudDetails,
     timeline: [
-      { time: new Date(), event: `Trigger detected: ${triggerType} in ${zone}`, type: 'trigger' },
-      { time: new Date(), event: `MLBV verification — ${Object.keys(mlbvResult.signals).length} signals analyzed`, type: 'verify' },
-      ...(trustBonus > 0 ? [{ time: new Date(), event: `High Trust Score (+15% Confidence Boost)`, type: 'verify' }] : []),
-      { time: new Date(), event: `Confidence: ${finalConfidence}/100 — ${mlbvResult.action.replace(/_/g, ' ')}`, type: status === 'approved' ? 'approve' : status === 'review' ? 'review' : 'deny' },
+      {
+        time: new Date(),
+        event: `Trigger detected: ${triggerType || 'Disruption'} in ${zone || req.user.zone}`,
+        type: 'trigger',
+      },
+      { time: new Date(), event: 'Gemini explainable fraud check — no fraud indicators', type: 'verify' },
+      ...(trustBonus > 0 ? [{ time: new Date(), event: 'High Trust Score (+15% confidence boost)', type: 'verify' }] : []),
+      {
+        time: new Date(),
+        event: `Settlement confidence: ${finalConfidence}/100 — ${status}`,
+        type: status === 'approved' ? 'approve' : status === 'review' ? 'review' : 'deny',
+      },
     ],
   });
 
@@ -564,9 +704,31 @@ app.post('/api/claims/trigger', authMiddleware, async (req, res) => {
     amount: claimDoc.amount,
     timeline: claimDoc.timeline,
     payout: payoutInfo,
+    fraudDetails: claimDoc.fraudDetails,
   };
 
-  res.json({ success: true, claim: claimView });
+  const apiStatus =
+    claimDoc.status === 'paid'
+      ? 'PAID'
+      : claimDoc.status.toUpperCase();
+  const pipelineStage = claimDoc.status === 'paid' ? 'PAYOUT' : 'SETTLEMENT';
+  const reasonOut =
+    claimDoc.status === 'paid' ? null : claimDoc.fraudDetails?.explanation ?? null;
+
+  console.log('[claim pipeline]', {
+    claimId: claimDoc.claimId,
+    stage: pipelineStage,
+    outcome: apiStatus,
+  });
+
+  res.json({
+    success: true,
+    status: apiStatus,
+    stage: pipelineStage,
+    reason: reasonOut,
+    fraudDetails: claimDoc.fraudDetails,
+    claim: claimView,
+  });
 } catch (error) {
   console.error('Claim trigger error:', error);
   res.status(500).json({ success: false, message: error.message });

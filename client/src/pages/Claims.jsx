@@ -138,6 +138,7 @@ export default function Claims() {
       case 'review': return '⏳';
       case 'flag': return '🚩';
       case 'deny': return '❌';
+      case 'info': return '💡';
       default: return '•';
     }
   };
@@ -197,6 +198,13 @@ export default function Claims() {
               <p>{exclusionClaim.statusReason}</p>
             </div>
 
+            {typeof exclusionClaim.aiExplanation === 'string' && exclusionClaim.aiExplanation.trim() !== '' && (
+              <div className="mt-3 text-xs md:text-sm text-slate-700 dark:text-slate-300 rounded-lg bg-white/60 dark:bg-surface-900/40 border border-slate-200/80 dark:border-slate-700/80 px-3 py-2.5">
+                <p className="font-semibold mb-1 text-slate-800 dark:text-slate-200">AI explanation</p>
+                <p className="text-slate-600 dark:text-slate-400 leading-relaxed">{exclusionClaim.aiExplanation}</p>
+              </div>
+            )}
+
             <div className="mt-4 border-t border-red-100 dark:border-red-500/20 pt-3 text-xs md:text-sm text-slate-500 dark:text-slate-400">
               <p>
                 Trigger:&nbsp;
@@ -205,10 +213,14 @@ export default function Claims() {
                 </span>
                 &nbsp; • Zone:&nbsp;
                 <span className="font-mono">{exclusionClaim.zone}</span>
-                &nbsp; • Confidence:&nbsp;
-                <span className="font-semibold text-red-600 dark:text-red-400">
-                  {exclusionClaim.confidenceScore}/100
-                </span>
+                {typeof exclusionClaim.confidenceScore === 'number' && (
+                  <>
+                    &nbsp; • Explanation confidence:&nbsp;
+                    <span className="font-semibold text-slate-700 dark:text-slate-300">
+                      {exclusionClaim.confidenceScore}%
+                    </span>
+                  </>
+                )}
               </p>
             </div>
             </div>

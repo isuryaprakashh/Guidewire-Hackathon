@@ -15,8 +15,13 @@ const claimSchema = new mongoose.Schema({
   amount: { type: Number, required: true },
   status: {
     type: String,
-    enum: ['triggered', 'verifying', 'approved', 'review', 'denied', 'paid'],
+    enum: ['triggered', 'verifying', 'approved', 'review', 'denied', 'paid', 'rejected'],
     default: 'triggered'
+  },
+  fraudDetails: {
+    confidence: { type: Number, min: 0, max: 1 },
+    reasons: [{ type: String }],
+    explanation: { type: String },
   },
   exclusionRisk: { type: String, default: null },
   statusReason: { type: String, default: null },

@@ -55,8 +55,8 @@ India has **7.7 million+ gig workers** in the delivery economy. These workers �
 ### 1. 🤖 Zero-Touch Parametric Claims
 No forms. No calls. No waiting. When our AI detects a qualifying disruption in your zone, your claim is **automatically triggered and paid out** — you don't lift a finger.
 
-### 2. 🧠 Multi-Layer Behavioral Verification (MLBV)
-Our proprietary anti-fraud system goes far beyond GPS. We use **device sensor fusion, weather consensus engines, crowd intelligence, and progressive trust scoring** to distinguish genuine claims from spoofed ones — while never penalizing honest workers.
+### 2. 🧠 Explainable AI + behavioral signals
+The live MVP uses **Google Gemini** for structured, human-readable fraud assessment (`fraud`, confidence, reasons, explanation) and for **policy-exclusion explanations** (rules decide; AI only explains). Legacy docs below still describe the **MLBV** design target (sensor fusion, weather consensus, crowd intelligence, trust scoring) for the full product vision.
 
 ### 3. 📊 Hyper-Local Micro-Zone Risk Scoring
 We don't price at the city level. We score risk at the **ward/pincode level** using historical disruption data, creating fairer premiums — workers in safer zones pay less.
@@ -130,7 +130,7 @@ Our user is a micro-entrepreneur operating with zero financial buffer. They buy 
 
 4. **Parametric Trigger Detection:** For active policies, our system continuously monitors weather APIs, AQI sensors, government announcements, and platform status in real-time. When thresholds are breached, triggers fire automatically.
 
-5. **Instant Payout:** Once a trigger fires and passes MLBV fraud verification, the exact payout (dynamically calculated based on the worker's average daily earning) is auto-credited to their UPI within 30 minutes. No manual claim needed.
+5. **Instant Payout:** Once a trigger fires and passes **Gemini-based fraud checks** (with explainable output), the exact payout (dynamically calculated based on the worker's average daily earning) is auto-credited to their UPI in the demo flow. No manual claim needed.
 
 6. **Trust Score Update:** Every legitimate claim (or clean week without fraud flags) increases the worker's Trust Score, leading to lower premiums over time.
 
@@ -193,8 +193,8 @@ Unlike traditional insurance where you file a claim and wait for approval, **par
 
 ### ⚡ Trigger Flow
 ```
-Real-time Data Streams ──▶ Threshold Monitor ──▶ Trigger Fires ──▶ MLBV Verification ──▶ Payout
-     (every 5 min)          (per zone/pincode)    (auto-claim)     (fraud check: <5 min)  (UPI instant)
+Real-time Data Streams ──▶ Threshold Monitor ──▶ Trigger Fires ──▶ Explainable AI (Gemini) ──▶ Payout
+     (every 5 min)          (per zone/pincode)    (auto-claim)     (fraud + structured reasons)   (UPI demo)
 ```
 
 ### 🔗 Cascading Triggers
@@ -228,9 +228,11 @@ If multiple triggers fire simultaneously (e.g., heavy rain + flooding), we apply
 - Powers the "Weather Outlook" widget on the worker dashboard
 - Achieves 85%+ accuracy on 7-day disruption probability
 
-### 3. 🚨 Intelligent Fraud Detection
+### 3. 🚨 Intelligent Fraud Detection (MVP: Gemini explainable layer)
 
-**Three-Layer Fraud Detection Architecture:**
+**Live hackathon backend:** Fraud scoring and narrative use **`server/services/explainableAI.js`** (`@google/generative-ai`). The API returns structured JSON (`fraud`, `confidence` 0–1, `reasons`, `explanation`), with safe JSON extraction, logging, and fallbacks if the model or key is unavailable.
+
+**Planned / documented three-layer architecture:**
 
 ```
 Layer 1: RULE-BASED FILTERS
@@ -424,7 +426,7 @@ THEN → Flag as potential coordinated fraud ring
 │  │ Auth Service │ │Policy Service│ │Claims Service│      │
 │  └──────────────┘ └──────────────┘ └──────────────┘      │
 │  ┌──────────────┐ ┌──────────────┐ ┌──────────────┐      │
-│  │Premium Engine│ │ Risk Scorer  │ │Fraud Detector│      │
+│  │Premium Engine│ │ Risk Scorer  │ │Gemini XAI    │      │
 │  └──────────────┘ └──────────────┘ └──────────────┘      │
 │  ┌──────────────┐                                        │
 │  │Weather Svc   │                                        │
@@ -451,7 +453,7 @@ THEN → Flag as potential coordinated fraud ring
 | **Auth & Security** | JWT + bcrypt + RBAC | Stateless auth, secure password hashing, Role-Based Access Control |
 | **Weather API** | OpenWeatherMap (Live) | Real-time weather + 7-day forecast + alert triggers |
 | **Payments** | Razorpay (Test mode) | India-native, UPI support, instant payouts |
-| **AI/ML** | Custom scoring algorithms | Premium calculation, risk scoring, fraud detection |
+| **AI/ML** | Gemini (`@google/generative-ai`) + custom scoring | Explainable fraud & exclusion copy; premium / risk heuristics |
 | **Charts** | Chart.js / Recharts | Dashboard analytics visualization |
 | **Deployment** | Vercel (frontend) + Render (backend) | Free tier, easy CI/CD |
 
@@ -462,12 +464,19 @@ To prove this isn't just vaporware, our MVP delivered today features:
 3. **Live API Integrations:** Real-time fetches to OpenWeatherMap to simulate parametric trigger logic. 
 4. **Dynamic Premium Logic:** The math behind the premium calculations accurately scales based on hardcoded zone risk factors and user Trust Scores.
 5. **Mock Payments:** Integration with Razorpay (Test Mode) to demonstrate the frictionless checkout flow for gig workers.
+6. **Explainable AI:** Gemini-powered structured outputs for claim fraud assessment and for human-readable explanations when a claim hits **policy exclusions** (war, pandemic, etc.) — deterministic rules always decide; AI explains.
 
 ---
 
 ## Recent Backend Enhancements (Apr 2026)
 
-To align the product with practical parametric insurance operations, the backend now includes a modular underwriting, pricing, actuarial, and settlement pipeline.
+To align the product with practical parametric insurance operations, the backend includes underwriting, pricing, actuarial, and settlement logic — plus **Gemini-based explainable AI** on the claim path.
+
+### 0) Gemini explainable AI (`server/services/explainableAI.js`)
+- Uses **`@google/generative-ai`** with **`GEMINI_API_KEY`** (optional **`GEMINI_MODEL`**, default `gemini-1.5-flash`).
+- **Fraud path:** After exclusions and eligibility, `analyzeClaimFraudExplainable` sends claim context to Gemini and expects JSON: `fraud`, `confidence` (0–1), `reasons` (2–4 strings), `explanation`. Responses are cleaned (markdown fences, brace-balanced JSON extract), validated, and logged; on failure, a safe fallback is returned.
+- **Policy exclusion path:** Same function with `{ mode: 'exclusion' }`. Exclusion is still decided only by **`policyExclusions.js`**; Gemini produces explanation + confidence for the API only (`fraud` forced `false` in the returned object).
+- Exported helpers: `toStoredFraudDetails`, `analyzeFraud` (alias), fallbacks for tests/debug.
 
 ### 1) Underwriting System
 - Added worker eligibility fields in `server/models/User.js`:
@@ -481,13 +490,9 @@ To align the product with practical parametric insurance operations, the backend
   - assign worker tier.
 
 ### 2) Policy Exclusions in Claim Flow
-- Added `server/services/policyExclusions.js`.
-- Claims are now denied early for excluded risks:
-  - war,
-  - terrorism,
-  - pandemic,
-  - nuclear/radiation.
-- Claim responses now include a clear `statusReason` for excluded claims.
+- Added `server/services/policyExclusions.js` — **rule-based only** (keywords / risk types: war, terrorism, pandemic, nuclear/radiation).
+- Before the HTTP response returns, the server calls **`analyzeClaimFraudExplainable(..., { mode: 'exclusion' })`** so the payload includes **`aiExplanation`** and **`confidenceScore`** (0–100). Top-level fields may include `status: REJECTED`, `stage: POLICY_EXCLUSION`, `reason`, plus `claim` for the UI.
+- Timeline includes an **`AI explanation generated`** (`type: info`) entry after the denial events.
 
 ### 3) Actuarial Pricing Model (Weekly)
 - Added `server/services/pricingService.js` with formula:
@@ -509,13 +514,15 @@ premium = trigger_probability × avg_income_loss_per_day × exposure_days
 - New policy activations are restricted when loss ratio exceeds **85%**.
 
 ### 5) Settlement Pipeline (End-to-End)
-Claims now follow a structured flow in `POST /api/claims/trigger`:
-1. Trigger/policy exclusion check  
-2. Eligibility + active policy check  
-3. Fraud verification (MLBV)  
-4. Payout calculation  
-5. Mock transfer processing (UPI)  
-6. Claim + payout transaction recording
+Claims follow this order in **`POST /api/claims/trigger`** (`server/server.js`):
+1. **Policy exclusions** (deterministic) → optional Gemini explanation only  
+2. **Eligibility** — active weekly policy + underwriting (`underwritingService`)  
+3. **Fraud check** — Gemini structured output; if `fraud: true`, claim **`status: rejected`**, stage **`FRAUD_CHECK`**, **`fraudDetails`** stored  
+4. **Settlement** — trust-adjusted confidence thresholds → approved / review / denied  
+5. **Payout** — for approved path: `payoutService` mock UPI + transaction log  
+6. **Logging** — console pipeline logs for demo/traceability  
+
+Legacy **`server/services/fraudDetector.js`** (MLBV simulation) remains in the repo but is **not** wired into this route.
 
 ### 6) Payout Calculation + Transaction Logging
 - Added `server/services/payoutService.js`:
@@ -529,7 +536,9 @@ payout = fixed_amount_per_day × number_of_trigger_days
 - Added `server/models/PayoutTransaction.js` for payout audit history.
 - Extended `server/models/Claim.js` with:
   - `statusReason`,
-  - `exclusionRisk`.
+  - `exclusionRisk`,
+  - **`fraudDetails`** — `{ confidence, reasons, explanation }` (Gemini explainable output),
+  - **`status: rejected`** for fraud-flagged claims.
 
 ### 7) Extreme Scenario Simulation
 - Added `server/services/simulationService.js`.
@@ -539,8 +548,8 @@ payout = fixed_amount_per_day × number_of_trigger_days
 - Returns projected payouts and updated loss ratio impact without mutating production data.
 
 ### 8) Frontend Updates
-- Claims page now supports authenticated exclusion demo call and shows policy exclusion decisions.
-- Landing page includes a dedicated **What is Covered / What is Not Covered** section with exclusion visibility.
+- **Claims** page: authenticated live call to `/api/claims/trigger` for a war/exclusion scenario; shows **`statusReason`**, and when present **`aiExplanation`** (below the reason) and **explanation confidence as a percentage** (`confidenceScore`).
+- **Landing** page: **What is Covered / What is Not Covered** section for exclusion visibility.
 
 ---
 
@@ -563,7 +572,7 @@ payout = fixed_amount_per_day × number_of_trigger_days
 - [x] Persistent Database with MongoDB Atlas
 
 ### Phase 3: Scale & Optimise 
-- [x] Advanced fraud detection (MLBV system)
+- [x] Advanced fraud detection (explainable Gemini layer + MLBV design doc)
 - [x] Automated parametric trigger evaluations
 - [x] Worker dashboard (earnings protected, real-time alerts)
 - [x] Admin dashboard (loss ratios, analytics)
@@ -611,7 +620,13 @@ PORT=5000
 MONGODB_URI=your_mongodb_atlas_uri
 JWT_SECRET=your_jwt_secret_here
 WEATHER_API_KEY=your_openweathermap_api_key
+# Explainable AI (claims) — required for live Gemini output; omit to use fallbacks
+GEMINI_API_KEY=your_google_ai_studio_key
+# Optional override, e.g. gemini-1.5-flash or gemini-pro
+GEMINI_MODEL=gemini-1.5-flash
 ```
+
+**Frontend API base:** `client/src/config.js` uses `http://localhost:6969/api` when on localhost — run the backend on **port 6969** (e.g. `PORT=6969 npm run dev` in `server/`) or change the config to match your `PORT`.
 
 ### 🔑 Test Credentials
 To test the Role-Based Access Control out-of-the-box, run `node seedAdmin.js` in the server folder, then log in:
